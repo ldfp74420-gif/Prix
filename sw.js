@@ -2,7 +2,7 @@
  * sw.js - Service Worker pour le mode 100% hors-ligne dans le magasin
  */
 
-const CACHE_NAME = 'leclerc-scan-v2';
+const CACHE_NAME = 'leclerc-scan-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

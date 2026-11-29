@@ -143,10 +143,23 @@ function openPriceModal(product) {
   const eanText = document.getElementById('modal-product-ean');
   const priceInput = document.getElementById('modal-price-input');
   const imgElem = document.getElementById('modal-product-img');
+  const apiHint = document.getElementById('modal-api-hint');
+  const apiHintText = document.getElementById('modal-api-hint-text');
 
   title.textContent = product.name || 'Produit sans nom';
   eanText.textContent = `Code : ${product.ean}`;
-  priceInput.value = '';
+
+  // Si l'API en ligne (OpenPrices / dictionnaire) a trouvé un prix indicatif : on le pré-remplit !
+  if (product.apiPrice && product.apiPrice > 0) {
+    priceInput.value = product.apiPrice.toFixed(2);
+    if (apiHint && apiHintText) {
+      apiHintText.textContent = `💡 ${product.apiPriceSource || 'Prix indicatif'} : ${product.apiPrice.toFixed(2)} €`;
+      apiHint.classList.remove('hidden');
+    }
+  } else {
+    priceInput.value = '';
+    if (apiHint) apiHint.classList.add('hidden');
+  }
 
   if (product.image) {
     imgElem.src = product.image;
@@ -156,7 +169,10 @@ function openPriceModal(product) {
   }
 
   modal.classList.remove('hidden');
-  setTimeout(() => priceInput.focus(), 150);
+  setTimeout(() => {
+    priceInput.focus();
+    priceInput.select();
+  }, 150);
 }
 
 function closePriceModal() {
