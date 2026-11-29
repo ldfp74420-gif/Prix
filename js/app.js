@@ -161,11 +161,17 @@ function openPriceModal(product) {
     if (apiHint) apiHint.classList.add('hidden');
   }
 
+  const zoomBadge = document.querySelector('.modal-zoom-badge');
+
   if (product.image) {
     imgElem.src = product.image;
+    imgElem.dataset.img = product.image;
+    imgElem.dataset.name = product.name || '';
     imgElem.classList.remove('hidden');
+    if (zoomBadge) zoomBadge.classList.remove('hidden');
   } else {
     imgElem.classList.add('hidden');
+    if (zoomBadge) zoomBadge.classList.add('hidden');
   }
 
   modal.classList.remove('hidden');
@@ -262,7 +268,12 @@ async function refreshCartUI() {
         itemEl.className = 'cart-item flex items-center justify-between p-3.5 bg-slate-800/80 border border-slate-700/60 rounded-xl mb-2.5 shadow-sm';
         itemEl.innerHTML = `
           <div class="flex items-center space-x-3 flex-1 min-w-0 pr-2">
-            ${item.image ? `<img src="${item.image}" alt="" class="w-12 h-12 object-contain bg-white rounded-lg p-1 flex-shrink-0" onerror="this.remove()">` : ''}
+            ${item.image ? `
+              <div class="relative flex-shrink-0 cursor-pointer group">
+                <img src="${item.image}" alt="" class="product-thumb-zoom w-12 h-12 object-contain bg-white rounded-lg p-1 border border-slate-700/60 active:scale-95 transition-all" data-img="${item.image}" data-name="${escapeHtml(item.name)}" title="Cliquer pour agrandir" onerror="this.parentElement.remove()">
+                <span class="absolute -bottom-1 -right-1 bg-blue-600/90 text-white rounded-full p-0.5 text-[8px] shadow pointer-events-none">🔍</span>
+              </div>
+            ` : ''}
             <div class="min-w-0 flex-1">
               <h4 class="text-sm font-semibold text-white truncate">${escapeHtml(item.name)}</h4>
               <div class="flex items-center space-x-2 text-xs text-slate-300 mt-0.5">
@@ -446,6 +457,23 @@ async function loadCatalogUI() {
   });
 }
 
+/* ==================== ZOOM / LIGHTBOX DES IMAGES ==================== */
+function openImageLightbox(imgUrl, productName) {
+  if (!imgUrl) return;
+  const modal = document.getElementById('image-lightbox-modal');
+  const img = document.getElementById('lightbox-img');
+  const name = document.getElementById('lightbox-product-name');
+
+  img.src = imgUrl;
+  name.textContent = productName || 'Photo du produit';
+  modal.classList.remove('hidden');
+}
+
+function closeImageLightbox() {
+  const modal = document.getElementById('image-lightbox-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
 /* ==================== ÉCOUTEURS D'ÉVÉNEMENTS ==================== */
 function setupUIEventListeners() {
   // Navigation onglets
@@ -483,10 +511,31 @@ function setupUIEventListeners() {
     });
   });
 
-  // Clics dans la liste du panier (Délégation d'événements)
+  // Événements Lightbox Zoom Image
+  document.getElementById('btn-close-lightbox')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeImageLightbox();
+  });
+  document.getElementById('image-lightbox-modal')?.addEventListener('click', closeImageLightbox);
+
+  // Zoom sur l'image dans la modale de prix
+  document.getElementById('modal-product-img')?.addEventListener('click', (e) => {
+    const imgUrl = e.target.dataset.img || e.target.src;
+    const name = e.target.dataset.name || 'Produit';
+    openImageLightbox(imgUrl, name);
+  });
+
+  // Délégation de clic sur les images du panier
   const cartList = document.getElementById('cart-items-list');
   if (cartList) {
     cartList.addEventListener('click', async (e) => {
+      const zoomImg = e.target.closest('.product-thumb-zoom');
+      if (zoomImg) {
+        const imgUrl = zoomImg.dataset.img || zoomImg.src;
+        const name = zoomImg.dataset.name || 'Produit';
+        openImageLightbox(imgUrl, name);
+        return;
+      }
       const plusBtn = e.target.closest('.btn-qty-plus');
       const minusBtn = e.target.closest('.btn-qty-minus');
       const removeBtn = e.target.closest('.btn-remove-item');
