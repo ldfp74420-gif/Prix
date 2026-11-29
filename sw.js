@@ -2,7 +2,7 @@
  * sw.js - Service Worker pour le mode 100% hors-ligne dans le magasin
  */
 
-const CACHE_NAME = 'leclerc-scan-v1';
+const CACHE_NAME = 'leclerc-scan-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -41,7 +41,6 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Ignorer les requêtes externes hors CDN (ex: OpenFoodFacts) pour laisser le cache DB gérer
   if (!event.request.url.startsWith('http')) return;
 
   event.respondWith(
@@ -50,7 +49,6 @@ self.addEventListener('fetch', (event) => {
         return cachedResponse;
       }
       return fetch(event.request).then((networkResponse) => {
-        // Mettre en cache dynamique les ressources locales réussies
         if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
@@ -59,7 +57,6 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       }).catch(() => {
-        // En cas de panne de réseau totale, servir index.html
         if (event.request.mode === 'navigate') {
           return caches.match('./index.html');
         }

@@ -1,5 +1,6 @@
 /**
  * app.js - Logique principale de l'application Scan & Prix Leclerc
+ * Scanner à la demande (économie de batterie)
  */
 
 import {
@@ -30,8 +31,8 @@ const state = {
   storeName: 'E.Leclerc Clermont Brézet',
   cart: [],
   budget: null,
-  activeTab: 'scan', // 'scan' | 'cart' | 'history' | 'catalog'
-  pendingProduct: null // Produit en attente de saisie de prix
+  activeTab: 'cart', // 'cart' | 'history' | 'catalog'
+  pendingProduct: null
 };
 
 let scanner = null;
@@ -63,40 +64,38 @@ async function loadSettings() {
   }
 }
 
-/* ==================== INITIALISATION DU SCANNER ==================== */
+/* ==================== SCANNER À LA DEMANDE ==================== */
 async function initScanner() {
   const videoElem = document.getElementById('scanner-video');
   if (!videoElem) return;
 
   scanner = new BarcodeScanner(videoElem, onBarcodeDetected);
   await scanner.init();
-
-  // Démarrer la caméra si on est sur l'onglet scan
-  if (state.activeTab === 'scan') {
-    startCamera();
-  }
 }
 
-async function startCamera() {
-  const cameraOverlay = document.getElementById('camera-placeholder');
+async function openScannerModal() {
+  const modal = document.getElementById('scanner-modal');
   const torchBtn = document.getElementById('btn-torch');
 
-  const res = await scanner.start();
-  if (res && res.success) {
-    if (cameraOverlay) cameraOverlay.classList.add('hidden');
-    if (torchBtn) {
-      torchBtn.classList.toggle('hidden', !res.hasTorch);
-    }
-  } else {
-    if (cameraOverlay) {
-      cameraOverlay.classList.remove('hidden');
-      cameraOverlay.querySelector('.placeholder-text').textContent = 
-        "Autorisez l'appareil photo dans le navigateur pour scanner les articles.";
+  modal.classList.remove('hidden');
+
+  if (scanner) {
+    const res = await scanner.start();
+    if (res && res.success) {
+      if (torchBtn) {
+        torchBtn.classList.toggle('hidden', !res.hasTorch);
+      }
+    } else {
+      showToast("⚠️ Impossible d'accéder à la caméra. Vérifiez les autorisations.");
+      closeScannerModal();
     }
   }
 }
 
-function stopCamera() {
+function closeScannerModal() {
+  const modal = document.getElementById('scanner-modal');
+  modal.classList.add('hidden');
+
   if (scanner) {
     scanner.stop();
   }
@@ -104,6 +103,9 @@ function stopCamera() {
 
 /* ==================== TRAITEMENT DU CODE-BARRES SCANNÉ ==================== */
 async function onBarcodeDetected(ean) {
+  // ÉTEINDRE IMMÉDIATEMENT LA CAMÉRA POUR ÉCONOMISER LA BATTERIE
+  closeScannerModal();
+
   showToast(`🔍 Code scanné : ${ean}`);
 
   // 1. Chercher le produit (Nom, marque, image)
@@ -204,7 +206,7 @@ function showProductAddedFeedback(item, isNewPrice) {
   const priceEl = document.getElementById('feedback-item-price');
 
   nameEl.textContent = item.name;
-  priceEl.textContent = `${item.price.toFixed(2)} €` + (isNewPrice ? ' (nouveau prix mémorisé)' : '');
+  priceEl.textContent = `${item.price.toFixed(2)} €` + (isNewPrice ? ' (prix mémorisé)' : '');
 
   banner.classList.remove('translate-y-full', 'opacity-0');
   setTimeout(() => {
@@ -219,7 +221,7 @@ async function refreshCartUI() {
   const cartList = document.getElementById('cart-items-list');
   const totalAmountEl = document.getElementById('total-amount');
   const totalCountEl = document.getElementById('total-count');
-  const floatingTotalEl = document.getElementById('floating-total');
+  const headerBadgeEl = document.getElementById('header-items-badge');
   const emptyCartMsg = document.getElementById('empty-cart-message');
 
   let totalAmount = 0;
@@ -273,8 +275,8 @@ async function refreshCartUI() {
   // Mettre à jour les totaux affichés
   const formattedTotal = `${totalAmount.toFixed(2)} €`;
   if (totalAmountEl) totalAmountEl.textContent = formattedTotal;
-  if (floatingTotalEl) floatingTotalEl.textContent = formattedTotal;
-  if (totalCountEl) totalCountEl.textContent = `${totalCount} article${totalCount > 1 ? 's' : ''}`;
+  if (totalCountEl) totalCountEl.textContent = `${totalCount} article${totalCount > 1 ? 's' : ''} au panier`;
+  if (headerBadgeEl) headerBadgeEl.textContent = `${totalCount} article${totalCount > 1 ? 's' : ''}`;
 
   // Mettre à jour la jauge de budget
   updateBudgetGauge(totalAmount);
@@ -312,7 +314,7 @@ function updateBudgetGauge(totalAmount) {
   }
 }
 
-/* ==================== GESTION DES ONGLETS & EVENTS ==================== */
+/* ==================== GESTION DES ONGLETS ==================== */
 function switchTab(tabName) {
   state.activeTab = tabName;
 
@@ -331,13 +333,8 @@ function switchTab(tabName) {
     targetBtn.classList.add('text-blue-400', 'bg-slate-800');
   }
 
-  if (tabName === 'scan') {
-    startCamera();
-  } else {
-    stopCamera();
-    if (tabName === 'history') loadHistoryUI();
-    if (tabName === 'catalog') loadCatalogUI();
-  }
+  if (tabName === 'history') loadHistoryUI();
+  if (tabName === 'catalog') loadCatalogUI();
 }
 
 /* ==================== HISTORIQUE DES COURSES ==================== */
@@ -399,7 +396,7 @@ async function loadHistoryUI() {
   });
 }
 
-/* ==================== CATALOGUE DES PRIX MÉMORISÉS ==================== */
+/* ==================== CATALOGUE DES PRIX ==================== */
 async function loadCatalogUI() {
   const catalogList = document.getElementById('catalog-list');
   if (!catalogList) return;
@@ -436,10 +433,13 @@ async function loadCatalogUI() {
 /* ==================== ÉCOUTEURS D'ÉVÉNEMENTS ==================== */
 function setupUIEventListeners() {
   // Navigation onglets
-  document.getElementById('nav-scan')?.addEventListener('click', () => switchTab('scan'));
   document.getElementById('nav-cart')?.addEventListener('click', () => switchTab('cart'));
   document.getElementById('nav-history')?.addEventListener('click', () => switchTab('history'));
   document.getElementById('nav-catalog')?.addEventListener('click', () => switchTab('catalog'));
+
+  // Boutons Scanner à la demande
+  document.getElementById('btn-open-scanner')?.addEventListener('click', openScannerModal);
+  document.getElementById('btn-close-scanner')?.addEventListener('click', closeScannerModal);
 
   // Bouton Torche / Flash
   document.getElementById('btn-torch')?.addEventListener('click', async () => {
@@ -457,7 +457,7 @@ function setupUIEventListeners() {
     if (e.key === 'Enter') confirmPriceModal();
   });
 
-  // Boutons rapides de centimes dans la modale (+0.50, +1.00, etc.)
+  // Boutons rapides de centimes (+0.50, +1.00, etc.)
   document.querySelectorAll('.btn-quick-add-price').forEach(btn => {
     btn.addEventListener('click', () => {
       const addVal = parseFloat(btn.dataset.val);
@@ -503,7 +503,6 @@ function setupUIEventListeners() {
           const parsed = parseFloat(newPrice.replace(',', '.'));
           if (!isNaN(parsed) && parsed >= 0) {
             await updateCartItemPrice(id, parsed);
-            // Mettre à jour aussi dans les prix du magasin si EAN connu
             const item = state.cart.find(i => i.id === id);
             if (item && item.ean && !item.ean.startsWith('MANUAL_')) {
               await saveStorePrice(state.storeId, item.ean, parsed);
